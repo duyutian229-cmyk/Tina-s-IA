@@ -65,4 +65,14 @@ def stop_audio():
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5001)
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--lan", action="store_true", help="Allow devices on the same network to connect")
+    args = parser.parse_args()
+
+    app.run(
+        host="0.0.0.0" if args.lan else "127.0.0.1",
+        port=5001,
+        debug=not args.lan,
+    )
