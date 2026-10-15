@@ -1,90 +1,44 @@
-# Criterion B
+# Criterion B — Planning
 
-## Problem Decomposition
+## Progress Plan
 
-## System Architecture
+This revised plan is dated 15 October 2026. It records the current prototype separately from future work. Planned dates and hours below are estimates, not completed work. The school dates previously recorded in this project are 30 November 2026 for the written draft and 18 January 2027 for the final product and documentation; confirm them against the school's current instructions before submission.
 
-## Database ERD
+### Current Progress
 
-The following ERD shows the proposed database for the completed system. It is a design diagram, not a diagram of the current prototype: the prototype currently has only an `orders` table containing an ID, drink text, nickname and creation time.
-
-```mermaid
-erDiagram
-    DRINK ||--o{ ORDERS : selected_for
-    ORDERS ||--o{ ORDER_AMBIENCE : has
-    AMBIENCE_TAG ||--o{ ORDER_AMBIENCE : selected_as
-    ORDERS ||--o| MUSIC_REQUEST : produces
-    TRACK ||--o{ MUSIC_REQUEST : selected_for
-    TRACK ||--o{ TRACK_TAG : has
-    AMBIENCE_TAG ||--o{ TRACK_TAG : describes
-
-    DRINK {
-        int drink_id PK
-        string name
-    }
-
-    ORDERS {
-        int order_id PK
-        int drink_id FK
-        string nickname
-        datetime created_at
-        string weather_code
-    }
-
-    AMBIENCE_TAG {
-        int tag_id PK
-        string name
-    }
-
-    ORDER_AMBIENCE {
-        int order_id PK, FK
-        int tag_id PK, FK
-    }
-
-    TRACK {
-        int track_id PK
-        string title
-        string artist
-        string file_path
-        boolean is_approved
-    }
-
-    TRACK_TAG {
-        int track_id PK, FK
-        int tag_id PK, FK
-        float intensity
-    }
-
-    MUSIC_REQUEST {
-        int request_id PK
-        int order_id FK, UK
-        int track_id FK
-        string status
-        datetime submitted_at
-        datetime started_at
-        datetime completed_at
-    }
-```
-
-`DRINK` holds the menu; `ORDERS` holds each customer's drink, required nickname and submission time. `weather_code` is optional and remains empty when weather is unavailable. `ORDER_AMBIENCE` links an order to zero or more selected `AMBIENCE_TAG` values, so a customer can choose multiple preferences or none. `TRACK` holds the music collection; `TRACK_TAG` links each track to its ambience tags and match intensities. `MUSIC_REQUEST` records the selected track and playback status for an order. Each order can have at most one music request, while a track can be selected by many requests. Queue position and waiting-time priority are calculated from request status and timestamps rather than stored as permanent fields.
-
-## UI Wireframes
-
-## Progress Plan (Provisional)
-
-This plan covers the whole IA project. Week numbers are estimates counted from the first full week after this planning stage; they are not school deadlines. The sequence follows the development order in `project-plan.md`. Actual dates, completed work and any changes to the plan will be recorded as development continues.
-
-| Planned time | Task | Expected outcome or evidence |
+| Area | Completed work | Remaining work or evidence |
 | --- | --- | --- |
-| Current stage | Review the existing Flask form, SQLite order storage and server-side audio prototype; prepare Criterion A and the proposed database ERD. | Working prototype and initial design documents. The full database, recommendation and scheduling systems are not implemented yet. |
-| Week 1 | Test access from multiple devices on the café's local network; sketch the system architecture and customer pages. | LAN test notes and design sketches. |
-| Weeks 2–3 | Implement the database schema, drink menu, approved track library and track tags; store optional multiple ambience preferences. | Orders, music metadata and selected preferences can be saved and retrieved. |
-| Weeks 4–5 | Implement weighted track ranking with `score()` using the drink and available context. Test the result when optional context is absent. | Recommended tracks, explicit scoring weights and recommendation tests. |
-| Week 6 | Create the music-request queue using FIFO first; replace the looping test audio with a finite playback turn for each request. | Multiple requests can receive separate playback turns through the shared speaker. |
-| Weeks 7–8 | Add priority and waiting-time aging to the scheduler; compare its behaviour with FIFO. | Scheduling logic and a fairness test with five waiting requests. |
-| Week 9 | Show the current track and each customer's queue position on the web page; test updates from multiple phones. | Working status page and update-time test results. |
-| Week 10 | Add server-side weather retrieval as an optional context source. If retrieval fails, recommend music without a weather factor. | Successful and failed weather-request test results. |
-| Weeks 11–12 | Integrate the modules, test all eight Criterion A success criteria and fix issues found. | Test evidence, bug fixes and a record of any unmet criteria. |
-| Week 13 | Assemble Criteria B–E, the demonstration and final project evidence. | Submission-ready documentation and demonstration materials. |
+| Prototype | Flask form, required-nickname validation, SQLite order storage and server-side test audio | Phone access on the LAN, five-request test and saved demonstration evidence |
+| Criterion A | Problem scenario, computational context and eight measurable success criteria; revised for a stronger technical focus | Student review and teacher feedback |
+| Database design | Proposed ERD with five core tables and an optional feedback extension, explained in Criterion C | Check textbook 3.2 notation; define metadata; implement schema |
+| Recommendation and scheduling | Overall direction established | Scoring, queue, finite playback and priority/aging implementation |
+| Documentation and testing | Initial development notes | Test records, implementation justification, evaluation and final demonstration |
 
-Screenshots, test results and changes to the design should be recorded during each development stage, rather than collected only in Week 13. Customer feedback and online learning remain optional extensions; they are not dependencies for the core system or its success criteria.
+### Planned Tasks, Dependencies and Deliverables
+
+Hours are provisional working-time estimates. Approximately 6–8 hours per week are reserved; update the plan with actual dates and time as work proceeds.
+
+| ID | Planned dates | Task | Dependency | Estimated hours | Expected deliverable |
+| --- | --- | --- | --- | ---: | --- |
+| P1 | 15–18 Oct 2026 | Revise Criterion A and explain database components and ERD | Existing prototype and eight success criteria | 4 | Reviewed A draft and proposed ERD |
+| P2 | 19–25 Oct | Verify LAN access; agree track labels, input profiles and finite playback rules | P1 | 6 | Phone submission evidence and documented design decisions |
+| P3 | 26 Oct–8 Nov | Implement the five core tables; import approved tracks and tags; store one optional ambience value per order and base priority per music request | P2 | 12 | Working schema and linked records; persistence checks |
+| P4 | 9–22 Nov | Implement weighted ranking, absent-context handling and finite playback for one request | P3 | 12 | One-customer recommendation-to-playback demonstration; scoring and timing tests |
+| P5 | 23–30 Nov | Review A and B, incorporate feedback and retain a buffer for P3–P4 issues | P1–P4 | 6 | Written draft and updated progress record by 30 Nov |
+| P6 | 1–6 Dec | Extend the single-request flow into a multi-request queue; update playback states and implement FIFO scheduling | P4 | 6 | Five requests receive distinct playback turns |
+| P7 | 7–13 Dec | Implement current-track and own-position polling | P6 | 6 | Customer status display and update-latency evidence |
+| P8 | 14–20 Dec | Implement priority and aging; compare with FIFO and test concurrent submissions | P6; integrate P7 | 8 | Fairness results and working core-system demonstration |
+| P9 | 21–27 Dec | Complete system-design documentation and integration tests; add optional weather only if the core is stable | P8 | 6 | Criterion C draft; integration results; weather-failure test if added |
+| P10 | 28 Dec–3 Jan 2027 | Test all eight success criteria and fix failures | P8–P9 | 8 | Input, expected result, actual result and evidence for each criterion |
+| P11 | 4–10 Jan | Write development justification and evaluation; record the demonstration | P10 and continuous development notes | 8 | Criteria D–E drafts and recorded demonstration |
+| P12 | 11–17 Jan | Review all documents, verify the packaged program and organise references and source-code appendix | P11 | 8 | Submission-ready product and documentation |
+| P13 | 18 Jan | Final completeness check and school submission | P12 | 2 | Final deliverables submitted |
+
+Screenshots, actual test results, problems and reasons for implementation choices will be recorded during development. The status of each task must be updated honestly; planned work must not be marked completed without evidence. Feedback and online learning are optional extensions outside the eight current success criteria. If the core system is not demonstrable by 20 December, extensions will be deferred so testing and documentation can be completed.
+
+## Actual Progress Record
+
+| Date | Work recorded | Evidence or limitation |
+| --- | --- | --- |
+| 29 Sep 2026 | Earlier prototype experiments documented retrospectively: nickname checks, order storage, audio playback and stop control | See Plan/05_开发日志.md; this entry does not claim all experiments happened that day |
+| 15 Oct 2026 | Criterion A revised for technical focus; proposed ERD simplified to five core tables, one optional ambience per order and stored base priority; feedback kept optional; progress plan rewritten with dates and dependencies | Document changes only; actual database unchanged; no new runtime features or tests completed |
