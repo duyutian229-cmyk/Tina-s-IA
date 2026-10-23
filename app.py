@@ -1,3 +1,4 @@
+from contextlib import closing
 import sqlite3
 from pathlib import Path
 
@@ -5,13 +6,14 @@ import pygame
 from flask import Flask, jsonify, render_template, request
 
 from audio_player import play_test_audio, stop_test_audio
+from order_repository import OrderRepository
 
 app = Flask(__name__)
 DATABASE = Path(__file__).with_name("cafe_music.db")
 
 
 def init_database():
-    with sqlite3.connect(DATABASE) as connection:
+    with closing(sqlite3.connect(DATABASE)) as connection, connection:
         connection.execute("""
             CREATE TABLE IF NOT EXISTS orders (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,12 +38,8 @@ def submit():
     if not nickname:
         return jsonify(error="Nickname is required."), 400
 
-    with sqlite3.connect(DATABASE) as connection:
-        cursor = connection.execute(
-            "INSERT INTO orders (drink, nickname) VALUES (?, ?)",
-            (drink, nickname),
-        )
-        order_id = cursor.lastrowid
+    repository = OrderRepository(DATABASE)
+    order = repository.create(drink, nickname)
 
     audio_started = True
     try:
@@ -50,12 +48,7 @@ def submit():
         app.logger.exception("Could not play the test audio")
         audio_started = False
 
-    return jsonify(
-        order_id=order_id,
-        drink=drink,
-        nickname=nickname,
-        audio_started=audio_started,
-    )
+    return jsonify(**order.to_dict(), audio_started=audio_started)
 
 
 @app.route("/stop-audio", methods=["POST"])

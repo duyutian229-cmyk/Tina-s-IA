@@ -4,3 +4,6 @@ __pycache__/
 .DS_Store
 *.db
 audio/test.ogg
+
+# Local reporting notes, excluded from GitHub
+/local-notes/
