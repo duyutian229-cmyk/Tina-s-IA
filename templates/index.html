@@ -1,72 +1,242 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Tina's CS IA</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Café Music</title>
+    <style>
+        body { margin: 0; background: #f5f2ed; color: #29251f; font: 16px/1.5 system-ui, sans-serif; }
+        main { max-width: 650px; margin: 40px auto; padding: 0 20px 40px; }
+        section { background: white; border: 1px solid #d9d1c5; border-radius: 10px; padding: 24px; margin: 20px 0; }
+        h1 { margin-bottom: 0; } h2 { font-size: 1.2rem; margin-top: 0; }
+        label { display: block; margin: 16px 0 5px; font-weight: 600; }
+        input, select, button { box-sizing: border-box; font: inherit; padding: 10px 12px; border: 1px solid #aaa093; border-radius: 5px; }
+        input, select { width: 100%; background: white; }
+        button { margin-top: 18px; cursor: pointer; background: #42382d; color: white; }
+        button:disabled { opacity: .6; cursor: wait; }
+        .secondary { background: white; color: #42382d; }
+        .hint { color: #625a50; font-size: .9rem; }
+        #result { min-height: 1.5em; } dt { font-weight: 600; } dd { margin: 0 0 12px; overflow-wrap: anywhere; }
+        [hidden] { display: none !important; }
+    </style>
 </head>
 <body>
-   <h1>Welcome to Tina's CS IA</h1>
-<p>This is the first web page of the cafe music system.</p>
-
-<form id="order-form" action="/submit" method="POST">
-    <label for="drink">Drink:</label>
-    <select id="drink" name="drink">
-        <option value="latte">Latte</option>
-        <option value="americano">Americano</option>
-        <option value="cold_brew">Cold Brew</option>
-    </select>
-
-    <br><br>
-
-    <label for="nickname">Nickname:</label>
-    <input type="text" id="nickname" name="nickname" required>
-
-    <br><br>
-
-    <button type="submit">Submit Order</button>
-</form>
-<button id="stop-audio" type="button">Stop Test Audio</button>
-<p id="result" role="status"></p>
-
+<main>
+    <h1>Café Music</h1>
+    <p>Choose your drink and tell us the atmosphere you enjoy.</p>
+    {% if local_staff %}<p><a href="/staff">Staff controls / 店员控制台（关闭音乐）</a></p>{% endif %}
+    <section aria-labelledby="music-heading">
+        <h2 id="music-heading">Café speaker</h2>
+        <p id="now-playing">Checking playback…</p>
+        <p id="queue-summary" class="hint"></p>
+        <p id="connection-status" class="hint" role="status"></p>
+        <p class="hint">Music plays through the café computer's speaker. Each song plays in full; new orders wait their turn.</p>
+    </section>
+    <section aria-labelledby="order-heading">
+        <h2 id="order-heading">Place an order</h2>
+        <form id="order-form" action="/submit" method="POST">
+            <label for="drink">Drink</label>
+            <select id="drink" name="drink" required>
+                {% for item in menu %}<option value="{{ item.code }}">{{ item.name }}</option>{% endfor %}
+            </select>
+            <label for="nickname">Nickname</label>
+            <input type="text" id="nickname" name="nickname" required autocomplete="nickname">
+            <label for="ambience">Ambience <span class="hint">(optional)</span></label>
+            <select id="ambience" name="ambience">
+                <option value="">No preference</option>
+                {% for value, label in ambiences.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+            <button id="submit-order" type="submit">Submit order</button>
+        </form>
+    </section>
+    <p id="result" role="status" aria-live="polite"></p>
+    <section id="order-card" aria-labelledby="saved-heading" hidden>
+        <h2 id="saved-heading">Your saved order</h2>
+        <dl>
+            <dt>Order number</dt><dd id="saved-id"></dd>
+            <dt>Drink</dt><dd id="saved-drink"></dd>
+            <dt>Nickname</dt><dd id="saved-nickname"></dd>
+            <dt>Ambience</dt><dd id="saved-ambience"></dd>
+            <dt>Recommended music</dt><dd id="saved-track"></dd>
+            <dt>Why this track?</dt><dd id="saved-reason"></dd>
+            <dt>Match score</dt><dd id="saved-score"></dd>
+            <dt>Music request status</dt><dd id="saved-status"></dd>
+            <dt id="position-label" hidden>Position among waiting requests</dt><dd id="saved-position" hidden></dd>
+            <dt>Submitted at (UTC)</dt><dd id="saved-time"></dd>
+        </dl>
+        <p class="hint">This page updates automatically. Position 1 means your request is next after the current song.</p>
+    </section>
+    <section aria-labelledby="lookup-heading">
+        <h2 id="lookup-heading">Find an order</h2>
+        <form id="lookup-form">
+            <label for="lookup-id">Order number</label>
+            <input id="lookup-id" type="number" min="1" step="1" required>
+            <button class="secondary" type="submit">Find order</button>
+        </form>
+    </section>
+</main>
 <script>
-    const form = document.getElementById("order-form");
-    const result = document.getElementById("result");
-    const stopButton = document.getElementById("stop-audio");
-
-    form.addEventListener("submit", async (event) => {
-        event.preventDefault();
-
+    const form = document.getElementById('order-form');
+    const result = document.getElementById('result');
+    const submitButton = document.getElementById('submit-order');
+    const card = document.getElementById('order-card');
+    const drinkLabels = {{ drink_labels | tojson }};
+    const ambienceLabels = {{ ambiences | tojson }};
+    let activeOrderId = null;
+    let viewVersion = 0;
+    let polling = false;
+    let pendingSubmission = null;
+    try { pendingSubmission = JSON.parse(sessionStorage.getItem('pending-cafe-order')); }
+    catch { /* The current tab can still retry if storage is unavailable. */ }
+    if (pendingSubmission && (!pendingSubmission.submission_key || !pendingSubmission.nickname || !pendingSubmission.drink)) {
+        pendingSubmission = null;
+    }
+    function savePending(value) {
+        pendingSubmission = value;
         try {
-            const response = await fetch(form.action, {
-                method: "POST",
-                body: new FormData(form)
-            });
+            if (value) sessionStorage.setItem('pending-cafe-order', JSON.stringify(value));
+            else sessionStorage.removeItem('pending-cafe-order');
+        } catch { /* Keep the same key in memory when browser storage is unavailable. */ }
+    }
+    function lockOrderFields(locked) {
+        for (const id of ['drink', 'nickname', 'ambience']) document.getElementById(id).disabled = locked;
+    }
+    if (pendingSubmission) {
+        for (const id of ['drink', 'nickname', 'ambience']) document.getElementById(id).value = pendingSubmission[id];
+        lockOrderFields(true);
+        submitButton.textContent = 'Retry submission';
+        result.textContent = 'A previous submission was not confirmed. Retry to retrieve the same order safely.';
+    }
+
+    function showPlayback(data) {
+        document.getElementById('now-playing').textContent = data.current_track
+            ? `Now playing: ${data.current_track.title}` : 'No song is playing.';
+        if (data.paused) document.getElementById('now-playing').textContent = 'Music is turned off. The queue is paused.';
+        document.getElementById('queue-summary').textContent = `${data.waiting_count} request(s) waiting.`;
+        document.getElementById('connection-status').textContent = data.error ||
+            (!data.enabled ? 'Automatic playback is disabled.' :
+                !data.worker_running ? 'The café player is unavailable.' : '');
+    }
+
+    function showOrder(data, remember = true) {
+        document.getElementById('saved-id').textContent = data.order_id;
+        document.getElementById('saved-drink').textContent = drinkLabels[data.drink] || data.drink;
+        document.getElementById('saved-nickname').textContent = data.nickname;
+        document.getElementById('saved-ambience').textContent = ambienceLabels[data.ambience] || 'No preference';
+        document.getElementById('saved-time').textContent = data.created_at;
+        document.getElementById('saved-track').textContent = data.recommendation
+            ? data.recommendation.title
+            : 'No recommendation recorded for this order.';
+        const explanation = data.recommendation?.explanation;
+        document.getElementById('saved-reason').textContent = explanation?.text ||
+            'No explanation was recorded for this order.';
+        document.getElementById('saved-score').textContent = explanation
+            ? `${explanation.score.toFixed(3)} / 1 (drink ${Math.round(explanation.drink_weight * 100)}%, ambience ${Math.round(explanation.ambience_weight * 100)}%)`
+            : 'Not recorded';
+        const playback = data.playback;
+        showPlayback(playback);
+        const labels = {waiting: 'Waiting', playing: 'Playing', completed: 'Completed', failed: 'Could not play this track'};
+        document.getElementById('saved-status').textContent = playback.request
+            ? labels[playback.request.status] || playback.request.status : 'No music request recorded';
+        document.getElementById('position-label').hidden = playback.queue_position === null;
+        document.getElementById('saved-position').hidden = playback.queue_position === null;
+        document.getElementById('saved-position').textContent = playback.queue_position ?? '';
+        card.hidden = false;
+        if (remember) {
+            activeOrderId = data.order_id;
+            document.getElementById('lookup-id').value = data.order_id;
+            const url = new URL(window.location.href);
+            url.searchParams.set('order', data.order_id);
+            history.replaceState(null, '', url);
+        }
+    }
+
+    async function findOrder(orderId) {
+        const version = ++viewVersion;
+        activeOrderId = null;
+        card.hidden = true;
+        result.textContent = 'Finding order…';
+        try {
+            const response = await fetch(`/orders/${encodeURIComponent(orderId)}`);
             const data = await response.json();
-
-            if (!response.ok) {
-                result.textContent = data.error;
-                return;
-            }
-
-            const audioMessage = data.audio_started
-                ? "Test audio is playing on the server computer."
-                : "The order was saved, but audio could not play. Check the server terminal.";
-            result.textContent = `Order #${data.order_id}: ${data.drink} for ${data.nickname}. ${audioMessage}`;
+            if (version !== viewVersion) return;
+            if (!response.ok) { result.textContent = data.error; return; }
+            showOrder(data);
+            result.textContent = 'Saved order loaded. No new order was submitted.';
         } catch (error) {
-            result.textContent = "The order could not be submitted. Please try again.";
+            if (version !== viewVersion) return;
+            result.textContent = 'Could not load the order. Check your connection and try again.';
         }
-    });
+    }
 
-    stopButton.addEventListener("click", async () => {
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (submitButton.disabled) return;
+        if (!pendingSubmission) {
+            const values = Object.fromEntries(new FormData(form));
+            // UUID generation also works on a phone accessing a LAN HTTP address.
+            const bytes = crypto.getRandomValues(new Uint8Array(16));
+            bytes[6] = (bytes[6] & 15) | 64;
+            bytes[8] = (bytes[8] & 63) | 128;
+            const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+            values.submission_key = `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+            savePending(values);
+        }
+        lockOrderFields(true);
+        const version = ++viewVersion;
+        activeOrderId = null;
+        submitButton.disabled = true;
+        card.hidden = true;
+        result.textContent = 'Saving order…';
         try {
-            const response = await fetch("/stop-audio", {method: "POST"});
-            if (!response.ok) {
-                throw new Error("Could not stop audio");
+            const body = new FormData();
+            for (const [key, value] of Object.entries(pendingSubmission)) body.append(key, value);
+            const response = await fetch(form.action, {method: 'POST', body, signal: AbortSignal.timeout(8000)});
+            const data = await response.json();
+            if (response.ok || response.status === 400) {
+                savePending(null);
+                lockOrderFields(false);
             }
-            result.textContent = "Test audio stopped. The website is still running.";
+            if (version !== viewVersion) return;
+            if (!response.ok) { result.textContent = data.error; return; }
+            showOrder(data);
+            result.textContent = data.recommendation
+                ? 'Order saved. Your recommended song has joined the café queue.'
+                : 'Order saved. No approved music file is currently available for recommendation.';
         } catch (error) {
-            result.textContent = "Could not stop audio. Check the server terminal.";
+            if (version !== viewVersion) return;
+            result.textContent = 'Submission not confirmed. Click Retry submission; the same attempt will not create a second order.';
+        } finally {
+            submitButton.disabled = false;
+            submitButton.textContent = pendingSubmission ? 'Retry submission' : 'Submit order';
         }
     });
+
+    document.getElementById('lookup-form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        findOrder(document.getElementById('lookup-id').value);
+    });
+    const savedOrderId = new URL(window.location.href).searchParams.get('order');
+    if (savedOrderId && /^[1-9]\d*$/.test(savedOrderId)) findOrder(savedOrderId);
+    async function refreshPlayback() {
+        if (polling) return;
+        polling = true;
+        const version = viewVersion;
+        const orderId = activeOrderId;
+        try {
+            const response = await fetch(orderId ? `/orders/${orderId}` : '/status',
+                {cache: 'no-store', signal: AbortSignal.timeout(5000)});
+            if (!response.ok) throw new Error('Refresh failed');
+            const data = await response.json();
+            if (version !== viewVersion || orderId !== activeOrderId) return;
+            if (orderId) showOrder(data, false); else showPlayback(data);
+        } catch (error) {
+            if (version === viewVersion) document.getElementById('connection-status').textContent =
+                'Could not refresh playback. Reconnecting…';
+        } finally { polling = false; }
+    }
+    refreshPlayback();
+    setInterval(refreshPlayback, 1000);
 </script>
 </body>
 </html>

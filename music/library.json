@@ -1,0 +1,46 @@
+[
+  {
+    "title": "Song 1",
+    "artist": "",
+    "file": "library/song1.mp3",
+    "approved": true,
+    "tags": {
+      "calm": 0.5,
+      "warm": 0.0,
+      "bright": 0.5
+    }
+  },
+  {
+    "title": "Song 2",
+    "artist": "",
+    "file": "library/song2.mp3",
+    "approved": true,
+    "tags": {
+      "calm": 1.0,
+      "warm": 0.0,
+      "bright": 0.0
+    }
+  },
+  {
+    "title": "Song 3",
+    "artist": "",
+    "file": "library/song3.mp3",
+    "approved": true,
+    "tags": {
+      "calm": 0.5,
+      "warm": 0.5,
+      "bright": 0.5
+    }
+  },
+  {
+    "title": "Song 4",
+    "artist": "",
+    "file": "library/song4.mp3",
+    "approved": true,
+    "tags": {
+      "calm": 0.0,
+      "warm": 0.5,
+      "bright": 1.0
+    }
+  }
+]

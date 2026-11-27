@@ -7,3 +7,9 @@ audio/test.ogg
 
 # Local reporting notes, excluded from GitHub
 /local-notes/
+
+# Local music files; metadata is tracked separately
+/audio/library/
+
+*.playback.lock
+*.playback-paused

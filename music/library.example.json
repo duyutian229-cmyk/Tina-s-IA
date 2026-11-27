@@ -1,0 +1,9 @@
+[
+  {
+    "title": "Example only — replace with your track title",
+    "artist": "Replace with artist",
+    "file": "replace-with-your-file.ogg",
+    "approved": false,
+    "tags": {"calm": 0.8, "warm": 0.6, "bright": 0.2}
+  }
+]

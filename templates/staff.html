@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Café Music — Staff</title>
+    <style>
+        body { margin:0; background:#f5f2ed; color:#29251f; font:16px/1.5 system-ui,sans-serif; }
+        main { max-width:750px; margin:32px auto; padding:0 20px 40px; }
+        section { background:white; border:1px solid #d9d1c5; border-radius:10px; padding:24px; margin:20px 0; }
+        button { font:inherit; padding:12px 16px; border:1px solid #42382d; border-radius:5px; cursor:pointer; background:#42382d; color:white; }
+        button:disabled { opacity:.6; cursor:wait; } .secondary { background:white; color:#42382d; }
+        .hint { color:#625a50; font-size:.9rem; } li { margin:16px 0; overflow-wrap:anywhere; }
+        [hidden] { display:none !important; } h2 { font-size:1.2rem; margin-top:0; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Staff controls / 店员控制台</h1>
+    <p><a href="/">Customer page / 返回点单页</a></p>
+    <p class="hint">Open this page on the café computer using localhost. Customer devices cannot control the speaker.</p>
+    <section>
+        <h2>Café speaker</h2>
+        <p id="now-playing">Checking playback…</p>
+        <p id="queue-summary"></p>
+        <button id="close-music" type="button">Turn off music / 关闭音乐</button>
+        <button id="resume-music" class="secondary" type="button" hidden>Resume music / 恢复播放</button>
+        {% if show_test_controls %}<button id="play-audio" type="button">Play test audio</button>{% endif %}
+        <p id="control-message" role="status" aria-live="polite"></p>
+        <p id="connection-status" role="status" class="hint"></p>
+        <p class="hint">Turning music off pauses the whole queue and keeps orders. Refreshing or new orders do not resume it. On resume, an interrupted song starts from the beginning.</p>
+    </section>
+    <section>
+        <h2>Playback queue and failed requests</h2>
+        <p class="hint">FIFO order. Showing up to 100 active or failed requests; completed requests remain in the database.</p>
+        <ol id="request-list"></ol>
+    </section>
+</main>
+<script>
+    const token = {{ staff_token | tojson }};
+    let refreshing = false;
+    let changing = false;
+    const closeButton = document.getElementById('close-music');
+    const resumeButton = document.getElementById('resume-music');
+    function render(data) {
+        const player = data.playback;
+        document.getElementById('now-playing').textContent = player.paused ? 'Music is turned off. The queue is paused.'
+            : player.current_track ? `Now playing: ${player.current_track.title}` : 'No song is playing.';
+        document.getElementById('queue-summary').textContent = `${player.waiting_count} request(s) waiting.`;
+        closeButton.hidden = player.enabled && player.paused;
+        resumeButton.hidden = !player.enabled || !player.paused;
+        document.getElementById('connection-status').textContent = player.error ||
+            (!player.enabled ? 'Automatic playback is disabled. Test audio controls are available.' : !player.worker_running ? 'The café player is unavailable.' : '');
+        const list = document.getElementById('request-list');
+        const entries = data.queue.map(item => {
+            const li = document.createElement('li');
+            li.textContent = `Order #${item.order_id} — ${item.nickname} — ${item.title} — ${item.status}` +
+                (item.error_message ? `: ${item.error_message}` : '');
+            return li;
+        });
+        if (!entries.length) { const li = document.createElement('li'); li.textContent = 'No active or failed requests.'; entries.push(li); }
+        list.replaceChildren(...entries);
+    }
+    async function refresh() {
+        if (refreshing || changing) return;
+        refreshing = true;
+        try {
+            const response = await fetch('/staff/status', {cache:'no-store', signal:AbortSignal.timeout(5000)});
+            if (!response.ok) throw new Error('Status unavailable');
+            const data = await response.json();
+            if (!changing) render(data);
+        } catch {
+            document.getElementById('connection-status').textContent = 'Could not refresh. Reconnecting…';
+        } finally { refreshing = false; }
+    }
+    async function control(endpoint) {
+        if (changing) return;
+        changing = true;
+        closeButton.disabled = resumeButton.disabled = true;
+        const message = document.getElementById('control-message');
+        message.textContent = 'Updating player…';
+        try {
+            const response = await fetch(endpoint, {method:'POST', headers:{'X-Staff-Token':token}, signal:AbortSignal.timeout(5000)});
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Control failed');
+            message.textContent = endpoint === '/stop-audio' ? 'Music turned off. The queue stays paused.'
+                : endpoint === '/resume-audio' ? 'Playback resumed.' : 'Test audio started.';
+        } catch (error) { message.textContent = error.message + ' Reload this page if necessary.'; }
+        finally { changing = false; closeButton.disabled = resumeButton.disabled = false; await refresh(); }
+    }
+    closeButton.addEventListener('click', () => control('/stop-audio'));
+    resumeButton.addEventListener('click', () => control('/resume-audio'));
+    document.getElementById('play-audio')?.addEventListener('click', () => control('/test-audio'));
+    refresh();
+    setInterval(refresh, 1000);
+</script>
+</body>
+</html>
