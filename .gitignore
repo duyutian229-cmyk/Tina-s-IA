@@ -13,3 +13,9 @@ audio/test.ogg
 
 *.playback.lock
 *.playback-paused
+
+# Written drafts stay local; only the planning documents below may be tracked.
+*.md
+!/Four_Step_Plan/*.md
+!/Plan/CS_IA_Final_Project_Plan_Tina.md
+!/docs/project-plan.md
